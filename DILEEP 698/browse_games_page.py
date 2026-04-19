@@ -1,499 +1,504 @@
+# =============================================================
+#  Calico Games — Browse Games Page
+#  Scrollable grid, working filters, sort, Add to Cart / Wishlist
+# =============================================================
+
 from pathlib import Path
 import tkinter as tk
-
 from PIL import Image, ImageTk
-
 from utils import ResizableScreen, WIN_W, WIN_H, MIN_W, MIN_H
+import session
 
-
-HERE = Path(__file__).resolve().parent
+HERE         = Path(__file__).resolve().parent
 BROWSE_IMAGE = HERE / "Browse_Games_Page.png"
-def _find_god_of_war_image():
-    for pattern in ("god of war*.png", "god of war*.jpg", "god of war*.jpeg", "god of war*.webp"):
-        matches = sorted(HERE.glob(pattern))
-        if matches:
-            return matches[0]
-    return HERE / "god of war.png"
 
+# Static fallback games (used before DB loads)
+STATIC_GAMES = [
+    {"Game_ID":None,"Title":"GOD OF WAR",    "Price":25.00,"Genre":"Action",   "Platform":"PS5",   "Stock_Quantity":10},
+    {"Game_ID":None,"Title":"Spiderman 2",   "Price":60.00,"Genre":"Action",   "Platform":"PS5",   "Stock_Quantity":8},
+    {"Game_ID":None,"Title":"Phasmophobia",  "Price":10.00,"Genre":"Horror",   "Platform":"PC",    "Stock_Quantity":15},
+    {"Game_ID":None,"Title":"Mariokart",     "Price":5.00, "Genre":"Adventure","Platform":"Switch","Stock_Quantity":20},
+    {"Game_ID":None,"Title":"FIFA",          "Price":30.00,"Genre":"Sports",   "Platform":"PS5",   "Stock_Quantity":5},
+    {"Game_ID":None,"Title":"Stardew Valley","Price":30.00,"Genre":"Adventure","Platform":"PC",    "Stock_Quantity":12},
+]
 
-GOD_OF_WAR_IMAGE = _find_god_of_war_image()
+# Colours
+C_BG       = "#0b1123"
+C_CARD     = "#1a2c4e"
+C_CARD_H   = "#253d6a"
+C_TITLE    = "#9be9ff"
+C_PRICE    = "#f8c059"
+C_BADGE_BG = "#2a4070"
+C_BADGE_FG = "#aaddff"
+C_BTN_CART = "#f8c059"
+C_BTN_WISH = "#f08aae"
+C_TXT      = "#224766"
+C_OOS      = "#ff5555"
+C_LOW      = "#ff9900"
+C_PANEL    = "#0f1e38"
+C_BORDER   = "#2a4070"
+C_FILTER_BG= "#56d3e8"
+C_FILTER_FG= "#17345e"
 
 
 class BrowseGamesPage(ResizableScreen):
     DESIGN_W = 1294
     DESIGN_H = 750
 
-    POPUP_OUTER = "#1f3510"
-    POPUP_HEADER = "#2c4b16"
-    POPUP_BODY = "#345713"
-    POPUP_PANEL = "#3f6717"
-    POPUP_TITLE = "#86ecff"
-    POPUP_TEXT = "#f2ff4b"
-    POPUP_BUTTON = "#56d3e8"
-    POPUP_BUTTON_TEXT = "#17345e"
-    POPUP_INPUT = "#6edeee"
-    POPUP_INPUT_TEXT = "#17345e"
-
-    def __init__(self, root, on_show_home=None, on_show_checkout=None, on_show_book_table=None, on_show_cart=None, on_show_wish=None, on_toggle_wishlist=None, is_in_wishlist=None):
+    def __init__(self, root, on_show_home=None, on_show_checkout=None,
+                 on_show_book_table=None, on_show_cart=None,
+                 on_show_wish=None, on_toggle_wishlist=None, is_in_wishlist=None):
         super().__init__(root)
-        self.on_show_home = on_show_home or (lambda: None)
-        self.on_show_checkout = on_show_checkout or (lambda: None)
+        self.on_show_home       = on_show_home       or (lambda: None)
+        self.on_show_checkout   = on_show_checkout   or (lambda: None)
         self.on_show_book_table = on_show_book_table or (lambda: None)
-        self.on_show_cart = on_show_cart or (lambda: None)
-        self.on_show_wish = on_show_wish or (lambda: None)
-        self.on_toggle_wishlist = on_toggle_wishlist or (lambda game: True)
-        self.is_in_wishlist = is_in_wishlist or (lambda game: False)
-        self._photo = None
-        self._god_photo = None
-        self.search_value = ""
-        self.search_var = tk.StringVar(value="")
-        self.genre_value = ""
+        self.on_show_cart       = on_show_cart       or (lambda: None)
+        self.on_show_wish       = on_show_wish       or (lambda: None)
+        self.on_toggle_wishlist = on_toggle_wishlist or (lambda g: True)
+        self.is_in_wishlist     = is_in_wishlist     or (lambda g: False)
+
+        self._photo         = None
+        self._inner_canvas  = None  # scrollable area
+
+        # Filter / sort state
+        self.search_value   = ""
+        self.genre_value    = ""
         self.platform_value = ""
-        self.price_value = ""
+        self.price_value    = ""
+        self.sort_value     = "A → Z"
         self.active_dropdown = None
-        self.dropdown_specs = {
-            "genre": {"title": "Genre", "options": ["Action", "Horror", "Sports", "Adventure"], "box": (1008, 321, 1148, 347)},
-            "platform": {"title": "Platform", "options": ["PS5", "PC", "Switch", "Xbox"], "box": (1008, 374, 1148, 402)},
-            "price": {"title": "Price", "options": ["$0-$10", "$10-$30", "$30-$60", "$60+"], "box": (1008, 426, 1148, 454)},
-        }
-        self.games = [
-            {"name": "GOD OF WAR", "price": "25$", "amount": 25, "genre": "Action", "platform": "PS5", "card": (88, 226, 290, 392), "add": (97, 362, 168, 381), "buy": (181, 362, 252, 381)},
-            {"name": "Spiderman 2", "price": "60$", "amount": 60, "genre": "Action", "platform": "PS5", "card": (332, 226, 533, 392), "add": (344, 362, 415, 381), "buy": (450, 362, 519, 381)},
-            {"name": "Phasmophobia", "price": "10$", "amount": 10, "genre": "Horror", "platform": "PC", "card": (577, 226, 778, 392), "add": (586, 359, 657, 381), "buy": (688, 359, 759, 381)},
-            {"name": "Mariokart", "price": "5$", "amount": 5, "genre": "Adventure", "platform": "Switch", "card": (88, 441, 290, 606), "add": (97, 578, 168, 597), "buy": (188, 578, 259, 597)},
-            {"name": "FIFA", "price": "30$", "amount": 30, "genre": "Sports", "platform": "PS5", "card": (332, 441, 533, 606), "add": (344, 579, 415, 598), "buy": (450, 579, 519, 598)},
-            {"name": "Stardew Valley", "price": "30$", "amount": 30, "genre": "Adventure", "platform": "PC", "card": (577, 441, 778, 606), "add": (595, 578, 666, 597), "buy": (701, 578, 760, 597)},
-        ]
-        self.filtered_games = list(self.games)
 
-    def build(self, W, H):
-        self.canvas.configure(bg="#0b1123")
-        if BROWSE_IMAGE.exists():
-            image = Image.open(BROWSE_IMAGE).resize((max(1, W), max(1, H)), Image.LANCZOS)
-            self._photo = ImageTk.PhotoImage(image)
-            self.canvas.create_image(0, 0, anchor="nw", image=self._photo)
-        else:
-            self.canvas.create_rectangle(0, 0, W, H, fill="#0b1123", outline="")
+        # All games (DB format: Title, Price, Genre, Platform, Game_ID, Stock_Quantity)
+        self.all_games      = list(STATIC_GAMES)
+        self.filtered_games = list(self.all_games)
 
-        self._draw_game_posters(W, H)
-        self._draw_filter_result_overlays(W, H)
-        self._place_search_entry(W, H)
-        self._draw_filter_values(W, H)
-        self._bind_regions(W, H)
-        self._draw_dropdown(W, H)
+        # Unique filter options (populated when games load)
+        self._genres    = ["Action","Horror","Sports","Adventure","RPG","Strategy","Puzzle","Simulation"]
+        self._platforms = ["PS5","PC","Switch","Xbox","PS4","Mobile"]
 
-    def _draw_game_posters(self, W, H):
-        if not GOD_OF_WAR_IMAGE.exists():
-            return
-        sx = W / self.DESIGN_W
-        sy = H / self.DESIGN_H
-        x1, y1, x2, y2 = self.games[0]["card"]
-        poster_x1 = int((x1 + 20) * sx)
-        poster_y1 = int((y1 + 18) * sy)
-        poster_x2 = int((x2 - 20) * sx)
-        poster_y2 = int((y1 + 98) * sy)
-        try:
-            image = Image.open(GOD_OF_WAR_IMAGE).resize((max(1, poster_x2 - poster_x1), max(1, poster_y2 - poster_y1)), Image.LANCZOS)
-            self._god_photo = ImageTk.PhotoImage(image)
-            self.canvas.create_image(poster_x1, poster_y1, anchor="nw", image=self._god_photo)
-        except Exception:
-            self._god_photo = None
+    # ── Public: load from DB ──────────────────────────────────
 
-    def _draw_filter_values(self, W, H):
-        sx = W / self.DESIGN_W
-        sy = H / self.DESIGN_H
-        default_font_size = max(9, int(12 * sx))
-        pill_layouts = {
-            "genre": {"x": 0, "y": 0, "font": default_font_size, "anchor": "center"},
-            "platform": {"x": 36 * sx, "y": -11 * sy, "font": max(9, int(12 * sx)), "anchor": "w"},
-            "price": {"x": 36 * sx, "y": -11 * sy, "font": max(8, int(10 * sx)), "anchor": "w"},
-        }
-
-        for field_name, value in (
-            ("genre", self.genre_value),
-            ("platform", self.platform_value),
-            ("price", self.price_value),
-        ):
-            if not value or self.active_dropdown == field_name:
-                continue
-
-            x1, y1, x2, y2 = self.dropdown_specs[field_name]["box"]
-            settings = pill_layouts[field_name]
-            if settings["anchor"] == "center":
-                text_x = ((x1 + x2) / 2) * sx + settings["x"]
-            else:
-                text_x = x1 * sx + settings["x"]
-            center_y = ((y1 + y2) / 2) * sy + settings["y"]
-            self.canvas.create_text(
-                text_x,
-                center_y,
-                text=value,
-                fill="#17345e",
-                font=("Georgia", settings["font"], "bold"),
-                anchor=settings["anchor"],
-            )
-
-    def _draw_filter_result_overlays(self, W, H):
-        active_filters = bool(self.search_value or self.genre_value or self.platform_value or self.price_value)
-        if not active_filters:
-            return
-
-        sx = W / self.DESIGN_W
-        sy = H / self.DESIGN_H
-        visible_names = {game["name"] for game in self.filtered_games}
-
-        for game in self.games:
-            if game["name"] in visible_names:
-                continue
-
-            x1, y1, x2, y2 = game["card"]
-            rx1 = x1 * sx
-            ry1 = y1 * sy
-            rx2 = x2 * sx
-            ry2 = y2 * sy
-            self.canvas.create_rectangle(rx1, ry1, rx2, ry2, fill="#1d3e57", outline="")
-            self.canvas.create_text(
-                (rx1 + rx2) / 2,
-                (ry1 + ry2) / 2,
-                text="No Match",
-                fill="#b7f2ff",
-                font=("Georgia", max(12, int(20 * sx)), "bold"),
-            )
-
-        if self.filtered_games:
-            return
-
-        self.canvas.create_text(
-            435 * sx,
-            650 * sy,
-            text="No games match the current search or filters.",
-            fill="#b7f2ff",
-            font=("Georgia", max(14, int(22 * sx)), "bold"),
-            anchor="w",
-        )
-
-    def _place_search_entry(self, W, H):
-        sx = W / self.DESIGN_W
-        sy = H / self.DESIGN_H
-        x1 = 895 * sx
-        y1 = 258 * sy
-        x2 = 1191 * sx
-        y2 = 286 * sy
-        self.search_var.set(self.search_value)
-        entry = tk.Entry(
-            self.canvas,
-            textvariable=self.search_var,
-            bg="#56d3e8",
-            fg="#17345e",
-            relief="flat",
-            bd=0,
-            insertbackground="#17345e",
-            font=("Georgia", max(10, int(15 * sx)), "bold"),
-            justify="left",
-        )
-        entry.bind("<KeyRelease>", lambda e: self._sync_search_value())
-        entry.bind("<Return>", lambda e: self._apply_filters())
-        self.canvas.create_window(
-            (x1 + x2) / 2,
-            (y1 + y2) / 2,
-            window=entry,
-            width=max(40, x2 - x1 - 34 * sx),
-            height=max(18, y2 - y1 - 4 * sy),
-        )
-        self._widgets.append(entry)
-
-    def _sync_search_value(self):
-        self.search_value = self.search_var.get().strip()
-        self._apply_filters(redraw=False)
-
-    def _bind_regions(self, W, H):
-        sx = W / self.DESIGN_W
-        sy = H / self.DESIGN_H
-
-        self._click_region(28, 25, 250, 137, sx, sy, self.on_show_home)
-        self._click_region(279, 25, 639, 139, sx, sy, lambda: None)
-        self._click_region(671, 24, 1007, 136, sx, sy, self.on_show_book_table)
-        self._click_region(1040, 22, 1133, 136, sx, sy, self.on_show_cart)
-        self._click_region(1134, 22, 1214, 136, sx, sy, self.on_show_wish)
-        self._click_region(1210, 22, 1287, 136, sx, sy, lambda: self._show_info_popup("Account", ["Account can be connected later."]))
-
-        self._click_region(1008, 321, 1148, 347, sx, sy, lambda: self._toggle_dropdown("genre"))
-        self._click_region(1008, 374, 1148, 402, sx, sy, lambda: self._toggle_dropdown("platform"))
-        self._click_region(1008, 426, 1148, 454, sx, sy, lambda: self._toggle_dropdown("price"))
-        self._click_region(893, 490, 1169, 558, sx, sy, self._apply_filters)
-
-        for game in self.filtered_games:
-            gx1, gy1, gx2, gy2 = game["card"]
-            ax1, ay1, ax2, ay2 = game["add"]
-            bx1, by1, bx2, by2 = game["buy"]
-            self._click_region(gx1, gy1, gx2, gy2, sx, sy, lambda g=game: self._show_game_popup(g))
-            self._click_region(ax1, ay1, ax2, ay2, sx, sy, lambda g=game: self._add_to_cart(g))
-            self._click_region(bx1, by1, bx2, by2, sx, sy, lambda g=game: self._buy_now(g))
-
-    def _click_region(self, x1, y1, x2, y2, sx, sy, command):
-        hit = self.canvas.create_rectangle(x1 * sx, y1 * sy, x2 * sx, y2 * sy, outline="", fill="")
-        self.canvas.tag_bind(hit, "<Button-1>", lambda e, cb=command: cb())
-        self.canvas.tag_bind(hit, "<Enter>", lambda e: self.canvas.config(cursor="hand2"))
-        self.canvas.tag_bind(hit, "<Leave>", lambda e: self.canvas.config(cursor=""))
-
-    def _toggle_dropdown(self, attr_name):
-        self.active_dropdown = None if self.active_dropdown == attr_name else attr_name
-        self._redraw(self.canvas.winfo_width(), self.canvas.winfo_height())
-
-    def _draw_dropdown(self, W, H):
-        if not self.active_dropdown:
-            return
-        spec = self.dropdown_specs[self.active_dropdown]
-        sx = W / self.DESIGN_W
-        sy = H / self.DESIGN_H
-        x1, y1, x2, y2 = spec["box"]
-        box_w = (x2 - x1) * sx
-        row_h = 28 * sy
-        gap = 4 * sy
-        outer_pad = 6 * sy
-        panel_x1 = x1 * sx
-        panel_y1 = (y2 + 6) * sy
-        panel_x2 = x2 * sx
-        panel_y2 = panel_y1 + outer_pad * 2 + len(spec["options"]) * row_h + (len(spec["options"]) - 1) * gap
-
-        self.canvas.create_rectangle(panel_x1, panel_y1, panel_x2, panel_y2, fill="#30515a", outline="#56d3e8", width=2)
-
-        for idx, option in enumerate(spec["options"]):
-            oy1 = panel_y1 + outer_pad + idx * (row_h + gap)
-            oy2 = oy1 + row_h
-            fill = "#56d3e8" if getattr(self, f"{self.active_dropdown}_value") == option else "#6edeee"
-            rect = self.canvas.create_rectangle(panel_x1 + 6, oy1, panel_x2 - 6, oy2, fill=fill, outline="")
-            txt = self.canvas.create_text((panel_x1 + panel_x2) / 2, (oy1 + oy2) / 2, text=option, fill="#17345e", font=("Georgia", max(10, int(13 * sx)), "bold"))
-            for item in (rect, txt):
-                self.canvas.tag_bind(item, "<Button-1>", lambda e, value=option: self._set_dropdown_value(value))
-                self.canvas.tag_bind(item, "<Enter>", lambda e: self.canvas.config(cursor="hand2"))
-                self.canvas.tag_bind(item, "<Leave>", lambda e: self.canvas.config(cursor=""))
-
-    def _set_dropdown_value(self, value):
-        setattr(self, f"{self.active_dropdown}_value", value)
-        self.active_dropdown = None
+    def set_games(self, db_games: list):
+        self.all_games = db_games
+        # Extract unique genres and platforms from DB
+        self._genres    = sorted({g.get("Genre","")    for g in db_games if g.get("Genre")})
+        self._platforms = sorted({g.get("Platform","") for g in db_games if g.get("Platform")})
         self._apply_filters()
 
-    def _apply_filters(self, redraw=True):
-        query = self.search_var.get().strip()
-        self.search_value = query
-        self.filtered_games = [game for game in self.games if self._game_matches_filters(game)]
-        self.active_dropdown = None
-        if redraw:
-            self._redraw(self.canvas.winfo_width(), self.canvas.winfo_height())
+    # ── Build ─────────────────────────────────────────────────
 
-    def _game_matches_filters(self, game):
-        if self.search_value and self.search_value.lower() not in game["name"].lower():
-            return False
-        if self.genre_value and game.get("genre") != self.genre_value:
-            return False
-        if self.platform_value and game.get("platform") != self.platform_value:
-            return False
-        if self.price_value and not self._price_matches(game.get("amount", 0), self.price_value):
-            return False
-        return True
+    def build(self, W, H):
+        self.canvas.configure(bg=C_BG)
 
-    def _price_matches(self, amount, price_range):
-        if price_range == "$0-$10":
-            return 0 <= amount <= 10
-        if price_range == "$10-$30":
-            return 10 < amount <= 30
-        if price_range == "$30-$60":
-            return 30 < amount <= 60
-        if price_range == "$60+":
-            return amount > 60
-        return True
+        # Background image (header + filter panel reference)
+        if BROWSE_IMAGE.exists():
+            img = Image.open(BROWSE_IMAGE).resize((max(1,W), max(1,H)), Image.LANCZOS)
+            self._photo = ImageTk.PhotoImage(img)
+            self.canvas.create_image(0, 0, anchor="nw", image=self._photo)
+        else:
+            self.canvas.create_rectangle(0, 0, W, H, fill=C_BG, outline="")
 
-    def _show_game_popup(self, game):
-        self.active_dropdown = None
-        self._show_game_actions_popup(game)
+        self._build_filter_panel(W, H)
+        self._build_scrollable_grid(W, H)
+        self._bind_header(W, H)
+
+    # ── Header navigation ─────────────────────────────────────
+
+    def _bind_header(self, W, H):
+        sx = W/self.DESIGN_W; sy = H/self.DESIGN_H
+        self._click(28,25,250,137,sx,sy,self.on_show_home)
+        self._click(671,24,1007,136,sx,sy,self.on_show_book_table)
+        self._click(1040,22,1133,136,sx,sy,self.on_show_cart)
+        self._click(1134,22,1214,136,sx,sy,self.on_show_wish)
+
+    # ── Filter / sort panel (right side) ─────────────────────
+
+    def _build_filter_panel(self, W, H):
+        sx = W/self.DESIGN_W; sy = H/self.DESIGN_H
+        px = 878*sx; pw = 320*sx
+        py = 150*sy; ph = H - py - 10*sy
+
+        # Panel background
+        self.canvas.create_rectangle(px, py, px+pw, py+ph,
+                                     fill=C_PANEL, outline=C_BORDER, width=1)
+
+        y = py + 14*sy
+        font_hdr = ("Georgia", max(9, int(13*sx)), "bold")
+        font_lbl = ("Georgia", max(8, int(11*sx)), "bold")
+
+        # ── Search ────────────────────────────────────────────
+        self.canvas.create_text(px+pw/2, y, text="🔍 SEARCH",
+                                fill=C_TITLE, font=font_hdr, anchor="center")
+        y += 22*sy
+        search_var = tk.StringVar(value=self.search_value)
+        search_e = tk.Entry(self.canvas, textvariable=search_var,
+                            bg=C_FILTER_BG, fg=C_FILTER_FG,
+                            relief="flat", bd=0, insertbackground=C_FILTER_FG,
+                            font=("Georgia", max(9,int(12*sx)), "bold"))
+        self.canvas.create_window(px+pw/2, y+14*sy, window=search_e,
+                                  width=pw-20*sx, height=28*sy)
+        self._widgets.append(search_e)
+
+        def _do_search(*_):
+            self.search_value = search_var.get().strip()
+            self._apply_filters()
+        search_e.bind("<KeyRelease>", _do_search)
+        search_var.trace_add("write", _do_search)
+        y += 40*sy
+
+        # ── Divider helper
+        def divider(yy):
+            self.canvas.create_line(px+8*sx, yy, px+pw-8*sx, yy,
+                                    fill=C_BORDER, width=1)
+
+        divider(y); y += 10*sy
+
+        # ── Sort ──────────────────────────────────────────────
+        self.canvas.create_text(px+pw/2, y, text="↕ SORT BY",
+                                fill=C_TITLE, font=font_hdr, anchor="center")
+        y += 20*sy
+        sort_options = ["A → Z", "Z → A", "Price: Low → High", "Price: High → Low"]
+        sort_frame = tk.Frame(self.canvas, bg=C_PANEL)
+        sort_var   = tk.StringVar(value=self.sort_value)
+
+        def _cols(n): return max(1, int(pw // (n * 80 * sx + 4)))
+        btn_w = max(80, int((pw - 16*sx) / 2 - 4))
+
+        sort_inner = tk.Frame(sort_frame, bg=C_PANEL)
+        sort_inner.pack()
+        for idx, opt in enumerate(sort_options):
+            r, c = divmod(idx, 2)
+            bg = "#f8c059" if self.sort_value == opt else C_FILTER_BG
+            fg = C_TXT
+            def _set_sort(v=opt):
+                self.sort_value = v
+                self._apply_filters()
+            tk.Button(sort_inner, text=opt, bg=bg, fg=fg,
+                      relief="flat", bd=0, cursor="hand2",
+                      font=("Georgia", max(7,int(9*sx)), "bold"),
+                      width=12, command=_set_sort).grid(
+                      row=r, column=c, padx=2, pady=2, ipady=3)
+
+        self.canvas.create_window(px+pw/2, y+36*sy, window=sort_frame,
+                                  width=pw-10*sx, height=78*sy)
+        self._widgets.append(sort_frame)
+        y += 86*sy; divider(y); y += 10*sy
+
+        # ── Genre filter ──────────────────────────────────────
+        self.canvas.create_text(px+pw/2, y, text="🎮 GENRE",
+                                fill=C_TITLE, font=font_hdr, anchor="center")
+        y += 20*sy
+        genre_frame  = tk.Frame(self.canvas, bg=C_PANEL)
+        genre_inner  = tk.Frame(genre_frame, bg=C_PANEL)
+        genre_inner.pack()
+        all_genres = ["(All)"] + list(self._genres)
+        for idx, g in enumerate(all_genres):
+            r, c = divmod(idx, 3)
+            bg = "#f8c059" if (self.genre_value == g or (g=="(All)" and not self.genre_value)) else C_FILTER_BG
+            def _set_genre(v=g):
+                self.genre_value = "" if v == "(All)" else v
+                self._apply_filters()
+            tk.Button(genre_inner, text=g, bg=bg, fg=C_TXT,
+                      relief="flat", bd=0, cursor="hand2",
+                      font=("Georgia", max(7,int(8*sx)),"bold"),
+                      width=9, command=_set_genre).grid(
+                      row=r, column=c, padx=1, pady=1, ipady=2)
+        gh = max(60, (len(all_genres)//3 + 1) * 30)
+        self.canvas.create_window(px+pw/2, y+gh/2, window=genre_frame,
+                                  width=pw-10*sx, height=gh)
+        self._widgets.append(genre_frame)
+        y += gh + 8*sy; divider(y); y += 10*sy
+
+        # ── Platform filter ───────────────────────────────────
+        self.canvas.create_text(px+pw/2, y, text="🖥 PLATFORM",
+                                fill=C_TITLE, font=font_hdr, anchor="center")
+        y += 20*sy
+        plat_frame = tk.Frame(self.canvas, bg=C_PANEL)
+        plat_inner = tk.Frame(plat_frame, bg=C_PANEL)
+        plat_inner.pack()
+        all_plats = ["(All)"] + list(self._platforms)
+        for idx, p in enumerate(all_plats):
+            r, c = divmod(idx, 3)
+            bg = "#f8c059" if (self.platform_value == p or (p=="(All)" and not self.platform_value)) else C_FILTER_BG
+            def _set_plat(v=p):
+                self.platform_value = "" if v == "(All)" else v
+                self._apply_filters()
+            tk.Button(plat_inner, text=p, bg=bg, fg=C_TXT,
+                      relief="flat", bd=0, cursor="hand2",
+                      font=("Georgia", max(7,int(8*sx)),"bold"),
+                      width=9, command=_set_plat).grid(
+                      row=r, column=c, padx=1, pady=1, ipady=2)
+        ph2 = max(60, (len(all_plats)//3 + 1) * 30)
+        self.canvas.create_window(px+pw/2, y+ph2/2, window=plat_frame,
+                                  width=pw-10*sx, height=ph2)
+        self._widgets.append(plat_frame)
+        y += ph2 + 8*sy; divider(y); y += 10*sy
+
+        # ── Price range filter ────────────────────────────────
+        self.canvas.create_text(px+pw/2, y, text="💲 PRICE RANGE",
+                                fill=C_TITLE, font=font_hdr, anchor="center")
+        y += 20*sy
+        price_frame = tk.Frame(self.canvas, bg=C_PANEL)
+        price_inner = tk.Frame(price_frame, bg=C_PANEL)
+        price_inner.pack()
+        price_opts  = ["(All)", "$0-$10", "$10-$30", "$30-$60", "$60+"]
+        for idx, pr in enumerate(price_opts):
+            r, c = divmod(idx, 3)
+            bg = "#f8c059" if (self.price_value == pr or (pr=="(All)" and not self.price_value)) else C_FILTER_BG
+            def _set_price(v=pr):
+                self.price_value = "" if v == "(All)" else v
+                self._apply_filters()
+            tk.Button(price_inner, text=pr, bg=bg, fg=C_TXT,
+                      relief="flat", bd=0, cursor="hand2",
+                      font=("Georgia", max(7,int(8*sx)),"bold"),
+                      width=9, command=_set_price).grid(
+                      row=r, column=c, padx=1, pady=1, ipady=2)
+        self.canvas.create_window(px+pw/2, y+34, window=price_frame,
+                                  width=pw-10*sx, height=68)
+        self._widgets.append(price_frame)
+
+        # ── Clear all button ──────────────────────────────────
+        clear_y = y + 76
+        clear_btn = tk.Button(self.canvas, text="✕  Clear All Filters",
+                              bg="#ff5555", fg="#ffffff",
+                              relief="flat", bd=0, cursor="hand2",
+                              font=("Georgia", max(8,int(10*sx)),"bold"),
+                              command=self._clear_filters)
+        self.canvas.create_window(px+pw/2, clear_y, window=clear_btn,
+                                  width=pw-20*sx, height=28)
+        self._widgets.append(clear_btn)
+
+        # ── Results count ─────────────────────────────────────
+        count_y = clear_y + 22
+        self.canvas.create_text(px+pw/2, count_y,
+                                text=f"{len(self.filtered_games)} game(s) found",
+                                fill="#7799bb",
+                                font=("Georgia", max(8,int(10*sx))),
+                                anchor="center")
+
+    # ── Scrollable game grid (left/center area) ───────────────
+
+    def _build_scrollable_grid(self, W, H):
+        sx = W/self.DESIGN_W; sy = H/self.DESIGN_H
+
+        # Game area bounds (left of filter panel, below header)
+        gx = int(6*sx);   gy = int(148*sy)
+        gw = int(868*sx); gh = int(H - gy - 6*sy)
+
+        # Outer container frame
+        container = tk.Frame(self.canvas, bg=C_BG)
+        self.canvas.create_window(gx, gy, window=container,
+                                  anchor="nw", width=gw, height=gh)
+        self._widgets.append(container)
+
+        # Inner scrollable canvas
+        inner = tk.Canvas(container, bg=C_BG, highlightthickness=0)
+        vsb   = tk.Scrollbar(container, orient="vertical", command=inner.yview,
+                              bg=C_PANEL, troughcolor=C_PANEL)
+        inner.configure(yscrollcommand=vsb.set)
+        vsb.pack(side="right", fill="y")
+        inner.pack(side="left", fill="both", expand=True)
+        self._inner_canvas = inner
+
+        # Frame for cards inside inner canvas
+        cards = tk.Frame(inner, bg=C_BG)
+        inner_win = inner.create_window(0, 0, anchor="nw", window=cards)
+
+        # Build cards
+        COLS      = 3
+        card_w    = max(200, (gw - 30) // COLS)
+        card_h    = 200
+
+        for idx, game in enumerate(self.filtered_games):
+            r, c = divmod(idx, COLS)
+            self._make_card(cards, game, r, c, card_w, card_h, sx)
+
+        if not self.filtered_games:
+            tk.Label(cards, text="No games match your filters.",
+                     bg=C_BG, fg="#7799bb",
+                     font=("Georgia", 16, "bold")).grid(
+                     row=0, column=0, columnspan=COLS, pady=60)
+
+        # Update scroll region after layout
+        def _update_scroll(event=None):
+            inner.configure(scrollregion=inner.bbox("all"))
+            inner.itemconfig(inner_win, width=inner.winfo_width())
+        cards.bind("<Configure>", _update_scroll)
+        inner.bind("<Configure>",  _update_scroll)
+
+        # Mouse wheel scrolling
+        def _wheel(event):
+            inner.yview_scroll(int(-1*(event.delta/120)), "units")
+        for widget in [inner, cards, container]:
+            widget.bind("<MouseWheel>", _wheel)
+        # Bind all card children too (done after cards are created)
+        def _bind_children(w):
+            w.bind("<MouseWheel>", _wheel)
+            for child in w.winfo_children():
+                _bind_children(child)
+        cards.after(50, lambda: _bind_children(cards))
+
+    def _make_card(self, parent, game, row, col, card_w, card_h, sx):
+        title   = (game.get("Title") or "")[:24]
+        price   = float(game.get("Price") or 0)
+        genre   = game.get("Genre","")
+        platform= game.get("Platform","")
+        stock   = game.get("Stock_Quantity", 99)
+        game_id = game.get("Game_ID")
+        in_wish = self.is_in_wishlist(game)
+
+        # Card frame
+        card = tk.Frame(parent, bg=C_CARD, relief="flat", bd=0,
+                        highlightthickness=1, highlightbackground=C_BORDER)
+        card.grid(row=row, column=col, padx=6, pady=6, sticky="nsew")
+        parent.columnconfigure(col, weight=1)
+
+        # Stock indicator strip
+        strip_clr = C_OOS if stock==0 else (C_LOW if stock<=5 else "#1a2c4e")
+        tk.Frame(card, bg=strip_clr, height=4).pack(fill="x")
+
+        # Title
+        tk.Label(card, text=title, bg=C_CARD, fg=C_TITLE,
+                 font=("Georgia", max(10,int(12*sx)),"bold"),
+                 wraplength=card_w-20, justify="left").pack(
+                 anchor="w", padx=10, pady=(8,2))
+
+        # Price
+        tk.Label(card, text=f"${price:.2f}", bg=C_CARD, fg=C_PRICE,
+                 font=("Georgia", max(13,int(16*sx)),"bold")).pack(anchor="w", padx=10)
+
+        # Stock status
+        if stock == 0:
+            stock_txt = "OUT OF STOCK"; stock_clr = C_OOS
+        elif stock <= 5:
+            stock_txt = f"Only {stock} left!"; stock_clr = C_LOW
+        else:
+            stock_txt = f"In Stock ({stock})"; stock_clr = "#55cc55"
+        tk.Label(card, text=stock_txt, bg=C_CARD, fg=stock_clr,
+                 font=("Georgia", max(7,int(9*sx)),"bold")).pack(anchor="w", padx=10)
+
+        # Badges row
+        badge_row = tk.Frame(card, bg=C_CARD)
+        badge_row.pack(anchor="w", padx=8, pady=4)
+        for badge in [genre, platform]:
+            if badge:
+                tk.Label(badge_row, text=badge, bg=C_BADGE_BG, fg=C_BADGE_FG,
+                         font=("Georgia", max(7,int(8*sx))),
+                         padx=4, pady=1).pack(side="left", padx=2)
+
+        # Buttons
+        btn_row = tk.Frame(card, bg=C_CARD)
+        btn_row.pack(anchor="w", padx=8, pady=(4,10))
+
+        wish_txt = "♥ Wishlisted" if in_wish else "♡ Wishlist"
+        wish_bg  = "#dd6688" if in_wish else C_BTN_WISH
+
+        if stock > 0:
+            tk.Button(btn_row, text="🛒 Add to Cart",
+                      bg=C_BTN_CART, fg=C_TXT,
+                      relief="flat", bd=0, cursor="hand2",
+                      font=("Georgia", max(8,int(9*sx)),"bold"),
+                      command=lambda g=game: self._add_to_cart(g)
+                      ).pack(side="left", padx=(0,4), ipady=4, ipadx=4)
+        else:
+            tk.Label(btn_row, text="Unavailable", bg=C_CARD, fg="#666666",
+                     font=("Georgia", max(8,int(9*sx)))).pack(side="left", padx=(0,4))
+
+        tk.Button(btn_row, text=wish_txt,
+                  bg=wish_bg, fg="#2f2955",
+                  relief="flat", bd=0, cursor="hand2",
+                  font=("Georgia", max(7,int(9*sx)),"bold"),
+                  command=lambda g=game: self._toggle_wish(g)
+                  ).pack(side="left", ipady=4, ipadx=4)
+
+    # ── Actions ───────────────────────────────────────────────
 
     def _add_to_cart(self, game):
-        self.active_dropdown = None
-        self.on_show_cart()
+        customer_id = session.get_customer_id()
+        if not customer_id:
+            self._popup("Please log in as a customer to add games to cart.")
+            return
+        game_id = game.get("Game_ID")
+        if game_id:
+            from calico_functions import add_to_cart
+            ok, msg = add_to_cart(customer_id, game_id, 1)
+            self._popup(msg)
+        else:
+            self.on_show_cart()
 
-    def _buy_now(self, game):
-        self.active_dropdown = None
-        self.on_show_checkout()
+    def _toggle_wish(self, game):
+        customer_id = session.get_customer_id()
+        if not customer_id:
+            self._popup("Please log in as a customer first.")
+            return
+        added = self.on_toggle_wishlist(game)
+        msg = f'"{game.get("Title","")}" {"added to" if added else "removed from"} wishlist.'
+        self._popup(msg)
+        self._apply_filters()   # redraw cards to update heart
 
-    def _open_input_popup(self, title, label, current_value, assign):
-        top = self._open_popup(title, "440x300")
-        outer = tk.Frame(top, bg=self.POPUP_OUTER)
-        outer.pack(fill="both", expand=True, padx=16, pady=16)
+    def _clear_filters(self):
+        self.search_value   = ""
+        self.genre_value    = ""
+        self.platform_value = ""
+        self.price_value    = ""
+        self.sort_value     = "A → Z"
+        self._apply_filters()
 
-        self._popup_header(outer, top, title)
-        body = tk.Frame(outer, bg=self.POPUP_PANEL)
-        body.pack(fill="both", expand=True, padx=12, pady=(0, 12))
+    def _apply_filters(self):
+        games = list(self.all_games)
 
-        tk.Label(body, text=title, bg=self.POPUP_PANEL, fg=self.POPUP_TITLE, font=("Georgia", 20, "bold")).pack(pady=(18, 8))
-        tk.Label(body, text=label, bg=self.POPUP_PANEL, fg=self.POPUP_TEXT, font=("Georgia", 11, "bold")).pack(pady=(0, 12))
+        # Search
+        if self.search_value:
+            q = self.search_value.lower()
+            games = [g for g in games if q in (g.get("Title","") or "").lower()]
 
-        entry = tk.Entry(
-            body,
-            bg=self.POPUP_INPUT,
-            fg=self.POPUP_INPUT_TEXT,
-            relief="flat",
-            bd=0,
-            font=("Georgia", 12, "bold"),
-            insertbackground=self.POPUP_INPUT_TEXT,
-            justify="left",
-        )
-        entry.pack(padx=24, fill="x", ipady=8)
-        entry.insert(0, current_value)
-        entry.focus_force()
+        # Genre
+        if self.genre_value:
+            games = [g for g in games if g.get("Genre","") == self.genre_value]
 
-        def confirm():
-            assign(entry.get().strip())
-            top.destroy()
-            self._redraw(self.canvas.winfo_width(), self.canvas.winfo_height())
+        # Platform
+        if self.platform_value:
+            games = [g for g in games if g.get("Platform","") == self.platform_value]
 
-        button_wrap = tk.Frame(body, bg=self.POPUP_PANEL)
-        button_wrap.pack(pady=(20, 10))
-        tk.Button(
-            button_wrap,
-            text="OK",
-            command=confirm,
-            bg=self.POPUP_BUTTON,
-            fg=self.POPUP_BUTTON_TEXT,
-            activebackground=self.POPUP_BUTTON,
-            activeforeground=self.POPUP_BUTTON_TEXT,
-            relief="flat",
-            bd=0,
-            cursor="hand2",
-            font=("Georgia", 12, "bold"),
-            width=13,
-            padx=8,
-        ).pack(ipady=7)
+        # Price range
+        if self.price_value:
+            games = [g for g in games if self._price_ok(float(g.get("Price",0) or 0), self.price_value)]
 
-        top.bind("<Return>", lambda e: confirm())
+        # Sort
+        if self.sort_value == "A → Z":
+            games.sort(key=lambda g: (g.get("Title") or "").lower())
+        elif self.sort_value == "Z → A":
+            games.sort(key=lambda g: (g.get("Title") or "").lower(), reverse=True)
+        elif self.sort_value == "Price: Low → High":
+            games.sort(key=lambda g: float(g.get("Price",0) or 0))
+        elif self.sort_value == "Price: High → Low":
+            games.sort(key=lambda g: float(g.get("Price",0) or 0), reverse=True)
 
-    def _show_info_popup(self, title, lines):
-        height = 300 if len(lines) <= 2 else 325
-        top = self._open_popup(title, f"420x{height}")
-        outer = tk.Frame(top, bg=self.POPUP_OUTER)
-        outer.pack(fill="both", expand=True, padx=16, pady=16)
+        self.filtered_games = games
+        self._redraw(self.canvas.winfo_width(), self.canvas.winfo_height())
 
-        self._popup_header(outer, top, title)
-        body = tk.Frame(outer, bg=self.POPUP_PANEL)
-        body.pack(fill="both", expand=True, padx=12, pady=(0, 14))
+    def _price_ok(self, amount, rng):
+        if rng == "$0-$10":        return amount <= 10
+        if rng == "$10-$30":       return 10 < amount <= 30
+        if rng == "$30-$60":       return 30 < amount <= 60
+        if rng == "$60+":          return amount > 60
+        return True
 
-        tk.Label(body, text=title, bg=self.POPUP_PANEL, fg=self.POPUP_TITLE, font=("Georgia", 20, "bold")).pack(pady=(16, 10))
+    def _click(self, x1,y1,x2,y2, sx,sy, cmd):
+        hit = self.canvas.create_rectangle(
+            x1*sx, y1*sy, x2*sx, y2*sy, outline="", fill="")
+        self.canvas.tag_bind(hit, "<Button-1>", lambda e, cb=cmd: cb())
+        self.canvas.tag_bind(hit, "<Enter>",    lambda e: self.canvas.config(cursor="hand2"))
+        self.canvas.tag_bind(hit, "<Leave>",    lambda e: self.canvas.config(cursor=""))
 
-        for line in lines:
-            tk.Label(body, text=line, bg=self.POPUP_PANEL, fg=self.POPUP_TEXT, font=("Georgia", 12, "bold"), wraplength=290, justify="center").pack(pady=3)
-
-        spacer = tk.Frame(body, bg=self.POPUP_PANEL, height=10)
-        spacer.pack(fill="x")
-
-        button_wrap = tk.Frame(body, bg=self.POPUP_PANEL)
-        button_wrap.pack(side="bottom", pady=(12, 18))
-        tk.Button(
-            button_wrap,
-            text="OK",
-            command=top.destroy,
-            bg=self.POPUP_BUTTON,
-            fg=self.POPUP_BUTTON_TEXT,
-            activebackground=self.POPUP_BUTTON,
-            activeforeground=self.POPUP_BUTTON_TEXT,
-            relief="flat",
-            bd=0,
-            cursor="hand2",
-            font=("Georgia", 12, "bold"),
-            width=13,
-            padx=8,
-        ).pack(ipady=7)
-
-    def _show_game_actions_popup(self, game):
-        top = self._open_popup("Game Details", "420x340")
-        outer = tk.Frame(top, bg=self.POPUP_OUTER)
-        outer.pack(fill="both", expand=True, padx=16, pady=16)
-
-        self._popup_header(outer, top, "Game Details")
-        body = tk.Frame(outer, bg=self.POPUP_PANEL)
-        body.pack(fill="both", expand=True, padx=12, pady=(0, 14))
-
-        tk.Label(body, text=game["name"], bg=self.POPUP_PANEL, fg=self.POPUP_TITLE, font=("Georgia", 20, "bold")).pack(pady=(16, 8))
-        tk.Label(body, text=f"Price: {game['price']}", bg=self.POPUP_PANEL, fg=self.POPUP_TEXT, font=("Georgia", 12, "bold")).pack(pady=(0, 16))
-
-        def toggle():
-            added = self.on_toggle_wishlist(game)
-            top.destroy()
-            message = "Added to wishlist." if added else "Removed from wishlist."
-            self._show_info_popup("Wishlist", [game["name"], message])
-
-        wishlist_label = "Remove From Wishlist" if self.is_in_wishlist(game) else "Add To Wishlist"
-        tk.Button(
-            body,
-            text=wishlist_label,
-            command=toggle,
-            bg=self.POPUP_BUTTON,
-            fg=self.POPUP_BUTTON_TEXT,
-            activebackground=self.POPUP_BUTTON,
-            activeforeground=self.POPUP_BUTTON_TEXT,
-            relief="flat",
-            bd=0,
-            cursor="hand2",
-            font=("Georgia", 12, "bold"),
-            width=18,
-        ).pack(pady=(0, 10), ipady=7)
-
-        tk.Button(
-            body,
-            text="Close",
-            command=top.destroy,
-            bg=self.POPUP_BUTTON,
-            fg=self.POPUP_BUTTON_TEXT,
-            activebackground=self.POPUP_BUTTON,
-            activeforeground=self.POPUP_BUTTON_TEXT,
-            relief="flat",
-            bd=0,
-            cursor="hand2",
-            font=("Georgia", 12, "bold"),
-            width=18,
-        ).pack(ipady=7)
-
-    def _open_popup(self, title, geometry):
-        top = tk.Toplevel(self.root)
-        top.withdraw()
-        top.overrideredirect(True)
-        top.configure(bg=self.POPUP_OUTER)
-        top.transient(self.root.winfo_toplevel())
-        top.grab_set()
-
-        self.root.update_idletasks()
-        width, height = [int(v) for v in geometry.split("x")]
-        parent = self.root.winfo_toplevel()
-        x = parent.winfo_rootx() + max(0, (parent.winfo_width() - width) // 2)
-        y = parent.winfo_rooty() + max(0, (parent.winfo_height() - height) // 2)
-        x = max(0, min(x, parent.winfo_screenwidth() - width))
-        y = max(0, min(y, parent.winfo_screenheight() - height - 30))
-        top.geometry(f"{width}x{height}+{x}+{y}")
-        top.deiconify()
-        return top
-
-    def _popup_header(self, parent, top, title):
-        header = tk.Frame(parent, bg=self.POPUP_HEADER, height=36)
-        header.pack(fill="x", padx=10, pady=(10, 8))
-        header.pack_propagate(False)
-        tk.Label(header, text=title, bg=self.POPUP_HEADER, fg=self.POPUP_TITLE, font=("Georgia", 13, "bold")).pack(side="left", padx=12)
-        tk.Button(
-            header,
-            text="X",
-            command=top.destroy,
-            bg=self.POPUP_HEADER,
-            fg="#f2ff4b",
-            activebackground=self.POPUP_HEADER,
-            activeforeground="#f2ff4b",
-            relief="flat",
-            bd=0,
-            cursor="hand2",
-            font=("Georgia", 13, "bold"),
-        ).pack(side="right", padx=10)
+    def _popup(self, msg):
+        from tkinter import messagebox
+        messagebox.showinfo("Calico Games", msg, parent=self.root)
 
 
 if __name__ == "__main__":
     root = tk.Tk()
-    root.title("Calico Browse Games")
+    root.title("Browse Games")
     root.geometry(f"{WIN_W}x{WIN_H}")
     root.minsize(MIN_W, MIN_H)
     screen = BrowseGamesPage(root)
