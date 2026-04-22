@@ -577,8 +577,62 @@ class BrowseGamesPage(ResizableScreen):
             self.canvas.tag_bind(hit,"<Leave>",   lambda e: self.canvas.config(cursor=""))
 
     def _msg(self, text):
-        from tkinter import messagebox
-        messagebox.showinfo("Calico Games", text, parent=self.root)
+        popup = tk.Toplevel(self.root)
+        popup.withdraw()
+        popup.transient(self.root)
+        popup.resizable(False, False)
+        popup.overrideredirect(True)
+        popup.configure(bg=C_BORDER)
+
+        outer = tk.Frame(popup, bg=C_SIDEBAR,
+                         highlightbackground=C_TITLE,
+                         highlightthickness=2)
+        outer.pack(fill="both", expand=True, padx=2, pady=2)
+
+        # Title bar
+        hdr = tk.Frame(outer, bg=C_BORDER, height=32)
+        hdr.pack(fill="x")
+        hdr.pack_propagate(False)
+        tk.Label(hdr, text="Calico Games",
+                 bg=C_BORDER, fg=C_TITLE,
+                 font=("Georgia", 10, "bold")).pack(side="left", padx=10)
+        tk.Button(hdr, text="✕", command=popup.destroy,
+                  bg=C_BORDER, fg=C_GOLD,
+                  relief="flat", bd=0, cursor="hand2",
+                  font=("Georgia", 11, "bold"),
+                  activebackground=C_BORDER,
+                  activeforeground=C_OOS).pack(side="right", padx=8)
+
+        # Body
+        body = tk.Frame(outer, bg=C_CARD)
+        body.pack(fill="both", expand=True, padx=6, pady=(0, 6))
+
+        icon = "✓" if "added" in text.lower() or "success" in text.lower() else "ℹ"
+        icon_fg = "#55cc55" if icon == "✓" else C_TITLE
+        tk.Label(body, text=icon,
+                 bg=C_CARD, fg=icon_fg,
+                 font=("Georgia", 22, "bold")).pack(pady=(14, 4))
+        tk.Label(body, text=text,
+                 bg=C_CARD, fg=C_TITLE,
+                 font=("Georgia", 11, "bold"),
+                 wraplength=320, justify="center").pack(padx=20, pady=(0, 12))
+        tk.Button(body, text="OK", command=popup.destroy,
+                  bg=C_GOLD, fg=C_TXT,
+                  relief="flat", bd=0, cursor="hand2",
+                  font=("Georgia", 10, "bold"), width=10,
+                  activebackground=C_GOLD,
+                  activeforeground=C_TXT).pack(pady=(0, 14), ipady=5)
+
+        pw, ph = 360, 200
+        self.root.update_idletasks()
+        rx = self.root.winfo_rootx() + max(0, (self.root.winfo_width()  - pw) // 2)
+        ry = self.root.winfo_rooty() + max(0, (self.root.winfo_height() - ph) // 2)
+        popup.geometry(f"{pw}x{ph}+{rx}+{ry}")
+        popup.deiconify()
+        popup.grab_set()
+        popup.focus_set()
+        popup.bind("<Return>", lambda _: popup.destroy())
+        popup.bind("<Escape>", lambda _: popup.destroy())
 
 
 if __name__ == "__main__":

@@ -69,14 +69,31 @@ class WishlistPage(ResizableScreen):
         price_x = x1 + 560 * sx
         move_x1 = x1 + 700 * sx
         move_x2 = x1 + 890 * sx
-        remove_x1 = x1 + 930 * sx
-        remove_x2 = x1 + 1100 * sx
+        del_x = x1 + 1110 * sx  # centre of the × button
+        btn_r = max(14, int(20 * sx))
         for idx, item in enumerate(self.items[:4]):
             cy = start_y + idx * row_h
             self.canvas.create_text(name_x, cy, text=item.get("name", ""), fill="#f6b6cc", font=LF(max(12, int(18 * sx)), bold=True), anchor="w")
             self.canvas.create_text(price_x, cy, text=item.get("price", ""), fill="#f2ff4b", font=LF(max(12, int(18 * sx)), bold=True), anchor="w")
             self._button(move_x1, cy - 20 * sy, move_x2, cy + 20 * sy, "Add To Cart", lambda game=item: self.on_move_to_cart(game))
-            self._button(remove_x1, cy - 20 * sy, remove_x2, cy + 20 * sy, "Remove", lambda game=item: self.on_remove_item(game))
+            # Small × delete button
+            circle = self.canvas.create_oval(
+                del_x - btn_r, cy - btn_r, del_x + btn_r, cy + btn_r,
+                fill="#8b1a1a", outline="#ff6b6b", width=1)
+            cross = self.canvas.create_text(
+                del_x, cy, text="✕",
+                fill="#ff9999", font=LF(max(10, int(13 * sx)), bold=True))
+            for widget in (circle, cross):
+                self.canvas.tag_bind(widget, "<Button-1>",
+                    lambda e, game=item: self.on_remove_item(game))
+                self.canvas.tag_bind(widget, "<Enter>",
+                    lambda e, c=circle: (
+                        self.canvas.itemconfig(c, fill="#c0392b"),
+                        self.canvas.config(cursor="hand2")))
+                self.canvas.tag_bind(widget, "<Leave>",
+                    lambda e, c=circle: (
+                        self.canvas.itemconfig(c, fill="#8b1a1a"),
+                        self.canvas.config(cursor="")))
 
     def _button(self, x1, y1, x2, y2, text, command):
         rect = self.canvas.create_rectangle(x1, y1, x2, y2, fill="#f08aae", outline="")

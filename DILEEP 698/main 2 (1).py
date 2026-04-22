@@ -7,12 +7,12 @@ import tkinter as tk
 import importlib.util
 from pathlib import Path
 
-from utils import WIN_W, WIN_H, MIN_W, MIN_H, BG, _ensure_lakki, enable_windows_dpi_awareness
+from utils import WIN_W, WIN_H, MIN_W, MIN_H, BG, _ensure_lakki, enable_windows_dpi_awareness, LF
 import session
 from calico_popup import calico_popup
 from calico_functions import (
     get_all_games, get_cart, get_wishlist,
-    add_to_wishlist, remove_from_wishlist,
+    add_to_wishlist, remove_from_wishlist, remove_from_cart,
     get_admin_orders, get_bookings_for_admin, get_low_stock_games,
 )
 
@@ -61,6 +61,7 @@ class CalicoGamesApp:
         _ensure_lakki()
         self.container = tk.Frame(self.root, bg=BG)
         self.container.pack(side="top", fill="both", expand=True)
+        self._account_menu = None
         self._build_screens()
         self.current_screen = None
         self.show("opening")
@@ -69,42 +70,67 @@ class CalicoGamesApp:
     #  Logout / Account popup
     # ──────────────────────────────────────────────────────────
 
-    def _show_logout_popup(self):
-        """Account icon clicked — show logout confirmation."""
-        name = session.get_name() if session.is_logged_in() else "Guest"
-        top = tk.Toplevel(self.root); top.withdraw()
-        top.overrideredirect(True); top.configure(bg="#0d1b2e")
-        top.transient(self.root); top.grab_set()
-        w,h = 360,200
-        x = self.root.winfo_rootx()+max(0,(self.root.winfo_width()-w)//2)
-        y = self.root.winfo_rooty()+max(0,(self.root.winfo_height()-h)//2)
-        top.geometry(f"{w}x{h}+{x}+{y}"); top.deiconify()
+    def _hide_account_dropdown(self):
+        if self._account_menu and self._account_menu.winfo_exists():
+            self._account_menu.destroy()
+        self._account_menu = None
 
-        tk.Frame(top,bg="#1a2c5b",height=2).pack(fill="x")
-        tk.Label(top,text=f"Logged in as:  {name}",
-                 bg="#0d1b2e",fg="#9be9ff",
-                 font=("Georgia",12,"bold")).pack(pady=(18,4))
-        tk.Label(top,text="Are you sure you want to log out?",
-                 bg="#0d1b2e",fg="#f8c059",
-                 font=("Georgia",11)).pack(pady=(4,16))
+    def _logout_from_dropdown(self):
+        self._hide_account_dropdown()
+        session.clear()
+        self.show("opening")
 
-        btn_row = tk.Frame(top,bg="#0d1b2e"); btn_row.pack()
+    def _show_account_dropdown(self):
+        if self._account_menu and self._account_menu.winfo_exists():
+            self._hide_account_dropdown()
+            return
 
-        def _logout():
-            top.destroy()
-            session.clear()
-            self.show("opening")
+        menu = tk.Toplevel(self.root)
+        menu.withdraw()
+        menu.overrideredirect(True)
+        menu.configure(bg="#8e6a2f")
+        menu.transient(self.root)
 
-        tk.Button(btn_row,text="Log Out",command=_logout,
-                  bg="#ff5555",fg="#ffffff",relief="flat",bd=0,
-                  font=("Georgia",11,"bold"),width=10,cursor="hand2",
-                  activebackground="#cc3333",activeforeground="#ffffff"
-                  ).pack(side="left",padx=8,ipady=6)
-        tk.Button(btn_row,text="Cancel",command=top.destroy,
-                  bg="#3a5080",fg="#ffffff",relief="flat",bd=0,
-                  font=("Georgia",11,"bold"),width=10,cursor="hand2",
-                  activebackground="#4a6090",activeforeground="#ffffff"
-                  ).pack(side="left",padx=8,ipady=6)
+        w, h = 180, 74
+        self.root.update_idletasks()
+        account_center_x = self.root.winfo_rootx() + self.root.winfo_width() - 44
+        x = int(account_center_x - (w / 2))
+        y = self.root.winfo_rooty() + 118
+        menu.geometry(f"{w}x{h}+{x}+{y}")
+
+        shell = tk.Frame(menu, bg="#8e6a2f", padx=2, pady=2)
+        shell.pack(fill="both", expand=True)
+        panel = tk.Frame(shell, bg="#183155")
+        panel.pack(fill="both", expand=True)
+
+        tk.Label(
+            panel,
+            text=session.get_name(),
+            bg="#183155",
+            fg="#9be9ff",
+            font=LF(9, bold=True),
+            anchor="w",
+        ).pack(fill="x", padx=12, pady=(8, 2))
+
+        tk.Button(
+            panel,
+            text="Logout",
+            command=self._logout_from_dropdown,
+            bg="#183155",
+            fg="#f8c059",
+            relief="flat",
+            bd=0,
+            activebackground="#24497d",
+            activeforeground="#f8c059",
+            anchor="w",
+            cursor="hand2",
+            font=LF(10, bold=True),
+        ).pack(fill="x", padx=10, pady=(0, 8), ipady=4)
+
+        menu.bind("<FocusOut>", lambda e: self._hide_account_dropdown())
+        menu.deiconify()
+        menu.focus_force()
+        self._account_menu = menu
 
     # ──────────────────────────────────────────────────────────
     #  Screen construction
@@ -122,7 +148,7 @@ class CalicoGamesApp:
             on_show_browse_games=lambda: self.show("browse_games"),
             on_show_book_table=lambda: self.show("book_table"),
             on_show_cart=lambda: self.show("cart"),
-            on_show_account=lambda: self._show_logout_popup(),
+            on_show_account=lambda: self._show_account_dropdown(),
             on_remove_item=self._db_remove_from_wishlist,
             on_move_to_cart=self._move_wishlist_to_cart,
         )
@@ -167,7 +193,7 @@ class CalicoGamesApp:
                 on_show_cart=lambda: self.show("cart"),
                 on_show_browse_games=lambda: self.show("browse_games"),
                 on_show_wish=lambda: self.show("wishlist"),
-                on_show_account=lambda: self._show_logout_popup(),
+                on_show_account=lambda: self._show_account_dropdown(),
             ),
             "browse_games": BrowseGamesPage(
                 self.container,
@@ -186,8 +212,9 @@ class CalicoGamesApp:
                 on_show_checkout=lambda: self.show("checkout"),
                 on_show_book_table=lambda: self.show("book_table"),
                 on_show_cart=lambda: self.show("cart"),
-                on_show_account=lambda: self._show_logout_popup(),
+                on_show_account=lambda: self._show_account_dropdown(),
                 on_show_wish=lambda: self.show("wishlist"),
+                on_remove_item=self._db_remove_from_cart,
             ),
             "checkout": CheckoutScreen(
                 self.container,
@@ -196,7 +223,7 @@ class CalicoGamesApp:
                 on_show_book_table=lambda: self.show("book_table"),
                 on_show_cart=lambda: self.show("cart"),
                 on_finish_purchase=lambda: self.show("customer_home"),
-                on_show_account=lambda: self._show_logout_popup(),
+                on_show_account=lambda: self._show_account_dropdown(),
                 on_show_wish=lambda: self.show("wishlist"),
             ),
             "book_table": BookTableScreen(
@@ -215,7 +242,7 @@ class CalicoGamesApp:
                 on_show_book_table=lambda: self.show("book_table"),
                 on_show_team=lambda: self.show("team_register"),
                 on_show_cart=lambda: self.show("cart"),
-                on_show_account=lambda: self._show_logout_popup(),
+                on_show_account=lambda: self._show_account_dropdown(),
                 on_show_wish=lambda: self.show("wishlist"),
             ),
             "wishlist": wishlist_screen,
@@ -354,6 +381,13 @@ class CalicoGamesApp:
         gid = game.get("Game_ID") or game.get("game_id")
         if not gid: return False
         return any(i["Game_ID"]==gid for i in get_wishlist(cid))
+
+    def _db_remove_from_cart(self, item):
+        cid = session.get_customer_id()
+        if cid:
+            cart_item_id = item.get("Cart_Item_ID")
+            if cart_item_id:
+                remove_from_cart(cid, cart_item_id)
 
     def _db_remove_from_wishlist(self, game):
         cid = session.get_customer_id()

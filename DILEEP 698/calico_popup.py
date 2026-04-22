@@ -61,6 +61,8 @@ def calico_popup(root, title: str, message: str,
         try: top.grab_release()
         except Exception: pass
         top.destroy()
+        try: root.winfo_toplevel().focus_force()
+        except Exception: pass
         if cb: cb()
 
     # ── Outer border frame ─────────────────────────────────────

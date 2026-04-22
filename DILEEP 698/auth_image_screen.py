@@ -6,7 +6,7 @@
 from pathlib import Path
 import tkinter as tk
 from PIL import Image, ImageTk
-from utils import ResizableScreen, draw_pill
+from utils import ResizableScreen, draw_pill, round_rect
 from calico_popup import calico_popup
 
 HERE = Path(__file__).resolve().parent
@@ -97,7 +97,11 @@ class AuthImageScreen(ResizableScreen):
             x1, y1, x2, y2 = self.ACTION_REGION
             bx1, by1 = x1*sx, y1*sy
             bx2, by2 = x2*sx, y2*sy
-            draw_pill(self.canvas, bx1, by1, bx2, by2, fill="#E8F25E")
+            # Solid rect first — erases any PNG button bleed-through above the pill
+            self.canvas.create_rectangle(bx1, by1, bx2, by2, fill="#E8F25E", outline="")
+            # Rounded-rectangle pill on top
+            r = max(8, int((by2 - by1) * 0.45))
+            round_rect(self.canvas, bx1, by1, bx2, by2, r=r, fill="#E8F25E", outline="")
             self.canvas.create_text(
                 (bx1+bx2)/2, (by1+by2)/2,
                 text=self.ACTION_LABEL,

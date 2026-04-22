@@ -225,7 +225,7 @@ class CustomerRegisterScreen(AuthImageScreen):
                 show_var = tk.BooleanVar(value=False)
                 def _toggle_cpw(var=show_var, entry=e):
                     entry.config(show="" if var.get() else "*")
-                tk.Checkbutton(pw_row, text="👁", variable=show_var,
+                tk.Checkbutton(pw_row, text="", variable=show_var,
                                command=_toggle_cpw,
                                bg="#112040", fg="#f8c059",
                                selectcolor="#1a2c5b",

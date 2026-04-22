@@ -461,6 +461,29 @@ def get_cart(customer_id):
         conn.close()
 
 
+def remove_from_cart(customer_id, cart_item_id):
+    """Removes a single item from the customer's cart by Cart_Item_ID."""
+    conn = get_connection()
+    if not conn:
+        return False, "Cannot connect to the database."
+    try:
+        cursor = conn.cursor(dictionary=True)
+        cursor.execute("""
+            DELETE ci FROM Cart_Item ci
+            JOIN Cart c ON ci.Cart_ID = c.Cart_ID
+            WHERE ci.Cart_Item_ID = %s AND c.Customer_ID = %s
+        """, (cart_item_id, customer_id))
+        conn.commit()
+        return True, "Item removed from cart."
+    except Exception as e:
+        conn.rollback()
+        print(f"[remove_from_cart ERROR] {e}")
+        return False, "Failed to remove item."
+    finally:
+        cursor.close()
+        conn.close()
+
+
 # =============================================================
 #  8. CHECKOUT (Cart → Order → Transaction)
 #     Screen: Customer → Cart → "Checkout"

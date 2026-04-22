@@ -42,7 +42,7 @@ class CustomerLoginScreen(AuthImageScreen):
     }
     ACTION_REGION = (523, 527, 824, 577)
     FOOTER_REGION = (512, 583, 833, 626)
-    ACTION_LABEL  = ""   # keep original image button unchanged
+    ACTION_LABEL  = ""
 
     # "Forgot Password?" placed between password field (ends y=423)
     # and the login button (starts y=527) — centred around y=478

@@ -14,7 +14,8 @@ import session
 class CartViewPage:
     def __init__(self, root=None, on_show_home=None, on_show_browse_games=None,
                  on_show_checkout=None, on_show_book_table=None,
-                 on_show_cart=None, on_show_account=None, on_show_wish=None):
+                 on_show_cart=None, on_show_account=None, on_show_wish=None,
+                 on_remove_item=None):
         self._owns_root = root is None
         self.root = root or tk.Tk()
         if self._owns_root:
@@ -30,6 +31,7 @@ class CartViewPage:
         self.on_show_cart         = on_show_cart         or (lambda: None)
         self.on_show_account      = on_show_account      or (lambda: None)
         self.on_show_wish         = on_show_wish         or (lambda: None)
+        self.on_remove_item       = on_remove_item       or (lambda item: None)
 
         self.image_path        = Path(__file__).with_name("CART_VIEW_PAGE.png")
         self.background_source = None
@@ -188,6 +190,7 @@ class CartViewPage:
             "Price":    ox + 820*sc,
             "Subtotal": ox + 1000*sc,
         }
+        del_x = ox + 1180*sc  # column for the × delete button
         for label, x in cols.items():
             self.canvas.create_text(x, header_y, text=label,
                                     fill=hdr_clr, font=font_hdr, anchor="w")
@@ -214,6 +217,27 @@ class CartViewPage:
             self.canvas.create_text(cols["Qty"],      y, text=qty,    fill=row_clr, font=font_row, anchor="w")
             self.canvas.create_text(cols["Price"],    y, text=price,  fill=row_clr, font=font_row, anchor="w")
             self.canvas.create_text(cols["Subtotal"], y, text=sub,    fill=row_clr, font=font_row, anchor="w")
+
+            # ── × delete button ───────────────────────────────
+            btn_r = max(10, int(12*sc))
+            bx, by = del_x, y
+            circle = self.canvas.create_oval(
+                bx - btn_r, by - btn_r, bx + btn_r, by + btn_r,
+                fill="#8b1a1a", outline="#ff6b6b", width=1)
+            cross = self.canvas.create_text(
+                bx, by, text="✕",
+                fill="#ff9999", font=("Georgia", max(8, int(10*sc)), "bold"))
+            for widget in (circle, cross):
+                self.canvas.tag_bind(widget, "<Button-1>",
+                    lambda e, it=item: self._remove_item(it))
+                self.canvas.tag_bind(widget, "<Enter>",
+                    lambda e, c=circle: (
+                        self.canvas.itemconfig(c, fill="#c0392b"),
+                        self.canvas.config(cursor="hand2")))
+                self.canvas.tag_bind(widget, "<Leave>",
+                    lambda e, c=circle: (
+                        self.canvas.itemconfig(c, fill="#8b1a1a"),
+                        self.canvas.config(cursor="")))
 
             # Row divider
             if idx < len(self.cart_items)-1:
@@ -257,6 +281,10 @@ class CartViewPage:
         }
         fn = actions.get(hs)
         if fn: fn()
+
+    def _remove_item(self, item):
+        self.on_remove_item(item)
+        self.refresh_from_db()
 
     def _do_checkout(self):
         if not self.cart_items:
