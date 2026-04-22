@@ -9,6 +9,7 @@ from pathlib import Path
 
 from utils import WIN_W, WIN_H, MIN_W, MIN_H, BG, _ensure_lakki, enable_windows_dpi_awareness
 import session
+from calico_popup import calico_popup
 from calico_functions import (
     get_all_games, get_cart, get_wishlist,
     add_to_wishlist, remove_from_wishlist,
@@ -268,7 +269,8 @@ class CalicoGamesApp:
     # ──────────────────────────────────────────────────────────
 
     def _after_customer_login(self):
-        self._load_browse_games()
+        # Load cart + wishlist immediately (fast, small data)
+        # Browse games loads in background when user navigates there
         self._load_cart()
         self._load_wishlist()
         self.show("customer_home")
@@ -284,9 +286,11 @@ class CalicoGamesApp:
     # ──────────────────────────────────────────────────────────
 
     def _load_browse_games(self):
-        games = get_all_games()
         b = self.screens.get("browse_games")
-        if b and games: b.set_games(games)
+        if not b: return
+        # Only hit DB if not yet loaded this session — uses background thread
+        if not b._games_loaded:
+            b.start_background_load()
 
     def _load_cart(self):
         cid = session.get_customer_id()
