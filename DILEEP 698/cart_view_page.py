@@ -154,8 +154,9 @@ class CartViewPage:
                 fill="#7799bb")
 
             # "Browse Games" shortcut button
-            bw = 180*sc; bh = 38*sc
-            bx1 = cx - bw/2; by1 = cy + 72*sc
+            bw = max(220, int(220*sc)); bh = max(34, int(38*sc))
+            bx1 = cx - bw/2
+            by1 = min(cy + max(55, int(72*sc)), panel_y2 - bh - 10)
             bx2 = cx + bw/2; by2 = by1 + bh
             self.canvas.create_rectangle(bx1,by1,bx2,by2,
                                          fill="#f8c059",outline="")

@@ -72,22 +72,22 @@ class OpeningPage(ResizableScreen):
                                 fill="#9be9ff")
 
         # ── Customer button ───────────────────────────────────
-        cx1 = W*0.27;  cy1 = py + ph*0.50
+        cx1 = W*0.24;  cy1 = py + ph*0.50
         cx2 = W*0.49;  cy2 = py + ph*0.68
         draw_pill(self.canvas, cx1, cy1, cx2, cy2, fill="#f8c059")
         self.canvas.create_text((cx1+cx2)/2, (cy1+cy2)/2,
-                                text="👤  Customer Login",
-                                font=("Georgia", max(12, int(18*sx)), "bold"),
+                                text="👤 Customer Login",
+                                font=("Georgia", max(11, int(16*sx)), "bold"),
                                 fill="#224766")
         self._btn_cust_s = (cx1, cy1, cx2, cy2)
 
         # ── Admin button ──────────────────────────────────────
         ax1 = W*0.51;  ay1 = py + ph*0.50
-        ax2 = W*0.73;  ay2 = py + ph*0.68
+        ax2 = W*0.76;  ay2 = py + ph*0.68
         draw_pill(self.canvas, ax1, ay1, ax2, ay2, fill="#56d3e8")
         self.canvas.create_text((ax1+ax2)/2, (ay1+ay2)/2,
-                                text="🛠  Admin Login",
-                                font=("Georgia", max(12, int(18*sx)), "bold"),
+                                text="🛠 Admin Login",
+                                font=("Georgia", max(11, int(16*sx)), "bold"),
                                 fill="#17345e")
         self._btn_adm_s = (ax1, ay1, ax2, ay2)
 

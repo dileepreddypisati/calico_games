@@ -54,15 +54,17 @@ class BrowseGamesPage(ResizableScreen):
         self.on_toggle_wishlist = on_toggle_wishlist or (lambda g: True)
         self.is_in_wishlist     = is_in_wishlist     or (lambda g: False)
 
-        self._photo        = None
-        self._bg_image_obj = None   # keep reference
+        self._photo             = None
+        self._bg_image_obj      = None   # keep reference
+        self._header_photo_size = (0, 0) # (w, h) of last rendered header
+        self._search_after_id   = None   # debounce timer for search
 
         # Filter state
-        self.search_value   = ""
-        self.genre_value    = ""
-        self.platform_value = ""
-        self.price_value    = ""
-        self.sort_value     = "A → Z"
+        self.search_value    = ""
+        self.genre_values    = set()   # empty = all; multi-select
+        self.platform_values = set()   # empty = all; multi-select
+        self.price_values    = set()   # empty = all; multi-select
+        self.sort_value      = "A → Z"
 
         # Data — cached, never re-fetched unless explicitly told to
         self.all_games      = []
@@ -140,18 +142,20 @@ class BrowseGamesPage(ResizableScreen):
         if BROWSE_IMAGE.exists() and self._bg_image_obj is None:
             self._bg_image_obj = Image.open(BROWSE_IMAGE)
         if self._bg_image_obj:
-            # Only draw the header portion (top 148px of design)
             header_h_design = 148
             header_h_px     = max(1, int(header_h_design * sy))
             header_w_px     = max(1, W)
-            crop = self._bg_image_obj.crop(
-                (0, 0, self._bg_image_obj.width, header_h_design))
-            resized = crop.resize((header_w_px, header_h_px), Image.LANCZOS)
-            self._photo = ImageTk.PhotoImage(resized)
+            # Only re-render when size actually changes
+            if (header_w_px, header_h_px) != self._header_photo_size:
+                crop = self._bg_image_obj.crop(
+                    (0, 0, self._bg_image_obj.width, header_h_design))
+                resized = crop.resize((header_w_px, header_h_px), Image.LANCZOS)
+                self._photo = ImageTk.PhotoImage(resized)
+                self._header_photo_size = (header_w_px, header_h_px)
             self.canvas.create_image(0, 0, anchor="nw", image=self._photo)
         else:
-            self.canvas.create_rectangle(0,0,W,int(148*sy),
-                                         fill="#0f1e38",outline="")
+            self.canvas.create_rectangle(0, 0, W, int(148*sy),
+                                         fill="#0f1e38", outline="")
 
         # ── Header nav hit regions ────────────────────────────
         self._bind_header(sx, sy)
@@ -228,7 +232,14 @@ class BrowseGamesPage(ResizableScreen):
                             insertbackground=C_FILTER_FG,
                             font=("Georgia",11,"bold"))
         search_e.pack(fill="x", padx=10, pady=(0,6), ipady=5)
-        self._search_var.trace_add("write", lambda *_: self._apply_filters())
+
+        def _on_search(*_):
+            if self._search_after_id is not None:
+                try: self.root.after_cancel(self._search_after_id)
+                except Exception: pass
+            self._search_after_id = self.root.after(300, self._apply_filters)
+
+        self._search_var.trace_add("write", _on_search)
 
         # ── Sort ──────────────────────────────────────────────
         tk.Label(content, text="↕  Sort By", **SECT).pack(fill="x", **PAD)
@@ -258,8 +269,8 @@ class BrowseGamesPage(ResizableScreen):
         price_frame = tk.Frame(content, bg=C_SIDEBAR)
         price_frame.pack(fill="x", padx=10, pady=(0,6))
         for opt in ["(All)","$0–$10","$10–$30","$30–$60","$60+"]:
-            bg  = C_SEL if (not self.price_value and opt=="(All)") or self.price_value==opt else C_UNSEL
-            btn = tk.Button(price_frame, text=opt, bg=bg, fg=C_TXT,
+            sel = (not self.price_values and opt == "(All)") or opt in self.price_values
+            btn = tk.Button(price_frame, text=opt, bg=C_SEL if sel else C_UNSEL, fg=C_TXT,
                             relief="flat", bd=0, cursor="hand2",
                             font=("Georgia",9,"bold"),
                             command=lambda v=opt: self._set_price(v))
@@ -319,7 +330,7 @@ class BrowseGamesPage(ResizableScreen):
             w.destroy()
         self._genre_btns.clear()
         for opt in ["(All)"] + list(self._genres):
-            sel = (not self.genre_value and opt=="(All)") or self.genre_value==opt
+            sel = (not self.genre_values and opt == "(All)") or opt in self.genre_values
             btn = tk.Button(self._genre_frame, text=opt,
                             bg=C_SEL if sel else C_UNSEL, fg=C_TXT,
                             relief="flat", bd=0, cursor="hand2",
@@ -333,7 +344,7 @@ class BrowseGamesPage(ResizableScreen):
             w.destroy()
         self._platform_btns.clear()
         for opt in ["(All)"] + list(self._platforms):
-            sel = (not self.platform_value and opt=="(All)") or self.platform_value==opt
+            sel = (not self.platform_values and opt == "(All)") or opt in self.platform_values
             btn = tk.Button(self._platform_frame, text=opt,
                             bg=C_SEL if sel else C_UNSEL, fg=C_TXT,
                             relief="flat", bd=0, cursor="hand2",
@@ -351,41 +362,56 @@ class BrowseGamesPage(ResizableScreen):
         self._apply_filters()
 
     def _set_genre(self, v):
-        self.genre_value = "" if v=="(All)" else v
+        if v == "(All)":
+            self.genre_values.clear()
+        elif v in self.genre_values:
+            self.genre_values.discard(v)
+        else:
+            self.genre_values.add(v)
         for k, btn in self._genre_btns.items():
-            sel = (not self.genre_value and k=="(All)") or self.genre_value==k
+            sel = (not self.genre_values and k == "(All)") or k in self.genre_values
             btn.configure(bg=C_SEL if sel else C_UNSEL)
         self._apply_filters()
 
     def _set_platform(self, v):
-        self.platform_value = "" if v=="(All)" else v
+        if v == "(All)":
+            self.platform_values.clear()
+        elif v in self.platform_values:
+            self.platform_values.discard(v)
+        else:
+            self.platform_values.add(v)
         for k, btn in self._platform_btns.items():
-            sel = (not self.platform_value and k=="(All)") or self.platform_value==k
+            sel = (not self.platform_values and k == "(All)") or k in self.platform_values
             btn.configure(bg=C_SEL if sel else C_UNSEL)
         self._apply_filters()
 
     def _set_price(self, v):
-        self.price_value = "" if v=="(All)" else v
+        if v == "(All)":
+            self.price_values.clear()
+        elif v in self.price_values:
+            self.price_values.discard(v)
+        else:
+            self.price_values.add(v)
         for k, btn in self._price_btns.items():
-            sel = (not self.price_value and k=="(All)") or self.price_value==k
+            sel = (not self.price_values and k == "(All)") or k in self.price_values
             btn.configure(bg=C_SEL if sel else C_UNSEL)
         self._apply_filters()
 
     def _clear_filters(self):
-        self.search_value   = ""
-        self.genre_value    = ""
-        self.platform_value = ""
-        self.price_value    = ""
-        self.sort_value     = "A → Z"
+        self.search_value = ""
+        self.genre_values.clear()
+        self.platform_values.clear()
+        self.price_values.clear()
+        self.sort_value   = "A → Z"
         self._search_var.set("")
-        for k,b in self._sort_btns.items():
-            b.configure(bg=C_SEL if k=="A → Z" else C_UNSEL)
-        for k,b in self._genre_btns.items():
-            b.configure(bg=C_SEL if k=="(All)" else C_UNSEL)
-        for k,b in self._platform_btns.items():
-            b.configure(bg=C_SEL if k=="(All)" else C_UNSEL)
-        for k,b in self._price_btns.items():
-            b.configure(bg=C_SEL if k=="(All)" else C_UNSEL)
+        for k, b in self._sort_btns.items():
+            b.configure(bg=C_SEL if k == "A → Z" else C_UNSEL)
+        for k, b in self._genre_btns.items():
+            b.configure(bg=C_SEL if k == "(All)" else C_UNSEL)
+        for k, b in self._platform_btns.items():
+            b.configure(bg=C_SEL if k == "(All)" else C_UNSEL)
+        for k, b in self._price_btns.items():
+            b.configure(bg=C_SEL if k == "(All)" else C_UNSEL)
         self._apply_filters()
 
     # ── Apply filters — only rebuilds card grid ───────────────
@@ -401,13 +427,14 @@ class BrowseGamesPage(ResizableScreen):
             games = [g for g in games if ql in (g.get("Title","") or "").lower()
                      or ql in (g.get("Genre","") or "").lower()
                      or ql in (g.get("Platform","") or "").lower()]
-        if self.genre_value:
-            games = [g for g in games if g.get("Genre","") == self.genre_value]
-        if self.platform_value:
-            games = [g for g in games if g.get("Platform","") == self.platform_value]
-        if self.price_value:
-            games = [g for g in games if self._price_ok(
-                float(g.get("Price",0) or 0), self.price_value)]
+        if self.genre_values:
+            games = [g for g in games if g.get("Genre","") in self.genre_values]
+        if self.platform_values:
+            games = [g for g in games if g.get("Platform","") in self.platform_values]
+        if self.price_values:
+            games = [g for g in games if any(
+                self._price_ok(float(g.get("Price", 0) or 0), r)
+                for r in self.price_values)]
 
         if self.sort_value == "A → Z":
             games.sort(key=lambda g:(g.get("Title","") or "").lower())

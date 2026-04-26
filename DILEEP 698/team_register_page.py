@@ -198,43 +198,65 @@ class TeamRegisterScreen(ResizableScreen):
         )
 
         if ok:
-            self._show_info_popup(
-                "Team Registered",
-                [
-                    f"Team: {self.team_name}",
-                    f"Members: {self.member_count}",
-                    msg,
-                ],
-            )
-            # Reset fields
+            confirmed_team = self.team_name
+            confirmed_members = self.member_count
             self.team_name = ""
             self.member_count = ""
             self.additional_queries = ""
+            self._show_info_popup(
+                "Team Registered",
+                [
+                    f"Team: {confirmed_team}",
+                    f"Members: {confirmed_members}",
+                    msg,
+                ],
+                on_ok=self.on_show_checkout,
+            )
         else:
             self._show_info_popup("Booking Failed", [msg])
 
     # ── Popup helpers ─────────────────────────────────────────
 
-    def _show_info_popup(self, title, lines):
-        h = 250 if len(lines)<=2 else 290
-        top=self._open_popup(title,f"480x{h}")
-        container=tk.Frame(top,bg="#241235"); container.pack(fill="both",expand=True,padx=16,pady=16)
-        header=tk.Frame(container,bg="#3b1f52",height=32); header.pack(fill="x",padx=10,pady=(10,6)); header.pack_propagate(False)
-        tk.Button(header,text="X",command=top.destroy,bg="#3b1f52",fg="#f08aae",
-                  relief="flat",bd=0,cursor="hand2",font=("Georgia",12,"bold"),
-                  activebackground="#3b1f52",activeforeground="#f08aae").pack(side="right",padx=8)
-        body=tk.Frame(container,bg="#3b1f52"); body.pack(fill="both",expand=True,padx=12,pady=(0,12))
-        tk.Label(body,text=title,font=("Georgia",22,"bold"),fg="#9be9ff",bg="#3b1f52").pack(pady=(10,16))
-        for line in lines:
-            tk.Label(body,text=line,font=("Georgia",14,"bold"),fg="#f6b6cc",bg="#3b1f52",
-                     wraplength=360,justify="center").pack(pady=5)
-        self._popup_action_button(body,"OK",top.destroy)
+    def _show_info_popup(self, title, lines, on_ok=None):
+        h = 260 + max(0, len(lines) - 1) * 42
+        top = self._open_popup(title, f"480x{h}")
+        container = tk.Frame(top, bg="#241235")
+        container.pack(fill="both", expand=True, padx=16, pady=12)
 
-    def _popup_action_button(self, parent, text, command):
-        bw=tk.Frame(parent,bg="#3b1f52"); bw.pack(pady=(20,8),side="bottom")
-        tk.Button(bw,text=text,bg="#f08aae",fg="#2f2955",font=("Georgia",11,"bold"),
-                  width=12,cursor="hand2",relief="flat",bd=0,command=command,
-                  activebackground="#f08aae",activeforeground="#2f2955").pack(ipady=6)
+        header = tk.Frame(container, bg="#3b1f52", height=32)
+        header.pack(fill="x", padx=10, pady=(8, 6))
+        header.pack_propagate(False)
+
+        def _close_popup():
+            top.destroy()
+            self.canvas.focus_set()
+
+        tk.Button(header, text="X", command=_close_popup, bg="#3b1f52", fg="#f08aae",
+                  relief="flat", bd=0, cursor="hand2", font=("Georgia", 12, "bold"),
+                  activebackground="#3b1f52", activeforeground="#f08aae").pack(side="right", padx=8)
+
+        body = tk.Frame(container, bg="#3b1f52")
+        body.pack(fill="both", expand=True, padx=12, pady=(0, 10))
+
+        tk.Label(body, text=title, font=("Georgia", 18, "bold"),
+                 fg="#9be9ff", bg="#3b1f52").pack(pady=(10, 10))
+
+        for line in lines:
+            tk.Label(body, text=line, font=("Georgia", 13, "bold"),
+                     fg="#f6b6cc", bg="#3b1f52",
+                     wraplength=420, justify="center").pack(pady=3)
+
+        def _ok():
+            top.destroy()
+            self.canvas.focus_set()
+            if on_ok:
+                self.root.after(10, on_ok)
+
+        tk.Button(body, text="OK", bg="#f08aae", fg="#2f2955",
+                  font=("Georgia", 11, "bold"), width=12, cursor="hand2",
+                  relief="flat", bd=0, command=_ok,
+                  activebackground="#f08aae",
+                  activeforeground="#2f2955").pack(pady=(14, 10), ipady=6)
 
     def _open_popup(self, title, size):
         w,h=[int(p) for p in size.split("x")]

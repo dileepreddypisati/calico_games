@@ -202,7 +202,7 @@ class BookTableScreen(ResizableScreen):
         return top
 
     def _open_date_picker(self, title, assign):
-        top = self._open_picker_window(title, "360x380")
+        top = self._open_picker_window(title, "360x420")
         container = ctk.CTkFrame(top, fg_color="#241235")
         container.pack(fill="both", expand=True, padx=16, pady=16)
 
@@ -219,6 +219,17 @@ class BookTableScreen(ResizableScreen):
 
         days_frame = ctk.CTkFrame(container, fg_color="#3b1f52", corner_radius=16)
         days_frame.pack(fill="both", expand=True)
+
+        ctk.CTkButton(
+            container,
+            text="✕  Cancel",
+            command=top.destroy,
+            fg_color="#6a1a3a",
+            hover_color="#8b2a4a",
+            text_color="#f6b6cc",
+            corner_radius=18,
+            width=140,
+        ).pack(pady=(8, 0))
 
         def render():
             for widget in days_frame.winfo_children():
@@ -293,6 +304,7 @@ class BookTableScreen(ResizableScreen):
         def select_day(day):
             assign(f"{self._calendar_month:02d}/{day:02d}/{self._calendar_year}")
             top.destroy()
+            self.canvas.focus_set()
             self._redraw(self.canvas.winfo_width(), self.canvas.winfo_height())
 
         render()
@@ -356,6 +368,7 @@ class BookTableScreen(ResizableScreen):
         def confirm():
             assign(f"{hour_var.get()}:{minute_var.get()} {ampm_var.get()}")
             top.destroy()
+            self.canvas.focus_set()
             self._redraw(self.canvas.winfo_width(), self.canvas.winfo_height())
 
         ctk.CTkButton(
@@ -400,6 +413,7 @@ class BookTableScreen(ResizableScreen):
             if value:
                 assign(value)
                 top.destroy()
+                self.canvas.focus_set()
                 self._redraw(self.canvas.winfo_width(), self.canvas.winfo_height())
 
         ctk.CTkButton(
@@ -518,10 +532,14 @@ class BookTableScreen(ResizableScreen):
                 justify="center",
             ).pack(pady=4)
 
+        def _ok():
+            top.destroy()
+            self.canvas.focus_set()
+
         ctk.CTkButton(
             container,
             text="OK",
-            command=top.destroy,
+            command=_ok,
             fg_color="#f08aae",
             hover_color="#df709a",
             text_color="#2f2955",

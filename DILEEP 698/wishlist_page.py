@@ -69,7 +69,7 @@ class WishlistPage(ResizableScreen):
         price_x = x1 + 560 * sx
         move_x1 = x1 + 700 * sx
         move_x2 = x1 + 890 * sx
-        del_x = x1 + 1110 * sx  # centre of the × button
+        del_x = x2 - 35 * sx  # centre of the × button, inside the panel
         btn_r = max(14, int(20 * sx))
         for idx, item in enumerate(self.items[:4]):
             cy = start_y + idx * row_h

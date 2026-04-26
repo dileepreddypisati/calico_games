@@ -61,7 +61,8 @@ class CalicoGamesApp:
         _ensure_lakki()
         self.container = tk.Frame(self.root, bg=BG)
         self.container.pack(side="top", fill="both", expand=True)
-        self._account_menu = None
+        self._account_menu  = None
+        self._wish_id_cache = None   # cached set of Game_IDs in wishlist
         self._build_screens()
         self.current_screen = None
         self.show("opening")
@@ -77,6 +78,7 @@ class CalicoGamesApp:
 
     def _logout_from_dropdown(self):
         self._hide_account_dropdown()
+        self._wish_id_cache = None
         session.clear()
         self.show("opening")
 
@@ -296,8 +298,7 @@ class CalicoGamesApp:
     # ──────────────────────────────────────────────────────────
 
     def _after_customer_login(self):
-        # Load cart + wishlist immediately (fast, small data)
-        # Browse games loads in background when user navigates there
+        self._wish_id_cache = None   # fresh session — clear stale cache
         self._load_cart()
         self._load_wishlist()
         self.show("customer_home")
@@ -371,16 +372,22 @@ class CalicoGamesApp:
         if not gid: return False
         current = get_wishlist(cid)
         if any(i["Game_ID"]==gid for i in current):
-            remove_from_wishlist(cid,gid); return False
+            remove_from_wishlist(cid, gid)
+            self._wish_id_cache = None
+            return False
         else:
-            add_to_wishlist(cid,gid); return True
+            add_to_wishlist(cid, gid)
+            self._wish_id_cache = None
+            return True
 
     def _is_in_wishlist(self, game) -> bool:
         cid = session.get_customer_id()
         if not cid: return False
         gid = game.get("Game_ID") or game.get("game_id")
         if not gid: return False
-        return any(i["Game_ID"]==gid for i in get_wishlist(cid))
+        if self._wish_id_cache is None:
+            self._wish_id_cache = {i["Game_ID"] for i in (get_wishlist(cid) or [])}
+        return gid in self._wish_id_cache
 
     def _db_remove_from_cart(self, item):
         cid = session.get_customer_id()
@@ -393,7 +400,8 @@ class CalicoGamesApp:
         cid = session.get_customer_id()
         if cid:
             gid = game.get("Game_ID") or game.get("game_id")
-            if gid: remove_from_wishlist(cid,gid)
+            if gid: remove_from_wishlist(cid, gid)
+        self._wish_id_cache = None
         self._load_wishlist()
 
     def _move_wishlist_to_cart(self, game):

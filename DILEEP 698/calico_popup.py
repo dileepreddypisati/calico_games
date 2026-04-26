@@ -1,16 +1,15 @@
 # =============================================================
-#  Calico Games — Themed Popup
-#  Single shared function for ALL popups across every screen.
-#  Replaces all messagebox.showinfo / showerror calls.
+#  Calico Games — Themed Popup (FOCUS FIX)
+#  Restores focus to a given widget after popup closes.
 # =============================================================
 
 import tkinter as tk
 
 
 def calico_popup(root, title: str, message: str,
-                 kind: str = "info",   # "info" | "error" | "success" | "confirm"
-                 on_ok=None,           # callback when OK clicked
-                 on_cancel=None):      # callback when Cancel clicked (confirm only)
+                 kind: str = "info",
+                 on_ok=None, on_cancel=None,
+                 focus_widget=None):
     """
     Opens a modal themed popup matching the Calico Games dark style.
 
@@ -20,10 +19,8 @@ def calico_popup(root, title: str, message: str,
         "error"   — red title, yellow message, gold OK button
         "confirm" — gold title, cyan message, OK + Cancel buttons
 
-    Returns the Toplevel widget.
+    focus_widget: widget to focus after popup closes (e.g., canvas)
     """
-
-    # ── Theme colours ─────────────────────────────────────────
     BG     = "#0b1123"
     PANEL  = "#0f1e38"
     BORDER = "#2a4070"
@@ -36,7 +33,6 @@ def calico_popup(root, title: str, message: str,
     }
     title_clr = title_colors.get(kind, "#9be9ff")
 
-    # ── Toplevel setup ────────────────────────────────────────
     top = tk.Toplevel(root)
     top.withdraw()
     top.overrideredirect(True)
@@ -58,20 +54,28 @@ def calico_popup(root, title: str, message: str,
     top.geometry(f"{popup_w}x{popup_h}+{x}+{y}")
 
     def _close(cb=None):
-        try: top.grab_release()
-        except Exception: pass
+        try:
+            top.grab_release()
+        except Exception:
+            pass
         top.destroy()
-        try: root.winfo_toplevel().focus_force()
-        except Exception: pass
-        if cb: cb()
+        # Restore focus
+        if focus_widget is not None:
+            focus_widget.focus_set()
+        else:
+            try:
+                root.winfo_toplevel().focus_force()
+            except Exception:
+                pass
+        if cb:
+            cb()
 
-    # ── Outer border frame ─────────────────────────────────────
     outer = tk.Frame(top, bg=BORDER, padx=2, pady=2)
     outer.pack(fill="both", expand=True)
 
-    # ── Header ────────────────────────────────────────────────
     hdr = tk.Frame(outer, bg="#1a2c5b", height=42)
-    hdr.pack(fill="x"); hdr.pack_propagate(False)
+    hdr.pack(fill="x")
+    hdr.pack_propagate(False)
 
     tk.Label(hdr, text=title,
              bg="#1a2c5b", fg=title_clr,
@@ -79,7 +83,7 @@ def calico_popup(root, title: str, message: str,
              ).pack(side="left", padx=16, pady=10)
 
     tk.Button(hdr, text="✕",
-              command=lambda: _close(on_cancel if kind=="confirm" else on_ok),
+              command=lambda: _close(on_cancel if kind == "confirm" else on_ok),
               bg="#1a2c5b", fg="#f8c059",
               relief="flat", bd=0, cursor="hand2",
               font=("Georgia", 13, "bold"),
@@ -87,7 +91,6 @@ def calico_popup(root, title: str, message: str,
               activeforeground="#ffffff"
               ).pack(side="right", padx=10)
 
-    # ── Body ──────────────────────────────────────────────────
     body = tk.Frame(outer, bg=PANEL)
     body.pack(fill="both", expand=True, padx=0, pady=0)
 
@@ -97,7 +100,6 @@ def calico_popup(root, title: str, message: str,
              wraplength=370, justify="center"
              ).pack(expand=True, padx=20, pady=(20, 14))
 
-    # ── Buttons ───────────────────────────────────────────────
     btn_row = tk.Frame(body, bg=PANEL)
     btn_row.pack(pady=(0, 18))
 
@@ -108,7 +110,7 @@ def calico_popup(root, title: str, message: str,
               font=("Georgia", 12, "bold"), width=12,
               activebackground="#e0a835",
               activeforeground="#0b1123"
-              ).pack(side="left", ipady=6, padx=(0, 8 if kind=="confirm" else 0))
+              ).pack(side="left", ipady=6, padx=(0, 8 if kind == "confirm" else 0))
 
     if kind == "confirm":
         tk.Button(btn_row, text="Cancel",
@@ -124,5 +126,5 @@ def calico_popup(root, title: str, message: str,
     top.lift()
     top.focus_force()
     top.bind("<Return>", lambda e: _close(on_ok))
-    top.bind("<Escape>", lambda e: _close(on_cancel if kind=="confirm" else on_ok))
+    top.bind("<Escape>", lambda e: _close(on_cancel if kind == "confirm" else on_ok))
     return top
